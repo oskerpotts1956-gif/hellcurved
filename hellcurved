@@ -1,0 +1,3272 @@
+--[[
+ .____                  ________ ___.    _____                           __                
+ |    |    __ _______   \_____  \\_ |___/ ____\_ __  ______ ____ _____ _/  |_  ___________ 
+ |    |   |  |  \__  \   /   |   \| __ \   __\  |  \/  ___// ___\\__  \\   __\/  _ \_  __ \
+ |    |___|  |  // __ \_/    |    \ \_\ \  | |  |  /\___ \\  \___ / __ \|  | (  <_> )  | \/
+ |_______ \____/(____  /\_______  /___  /__| |____//____  >\___  >____  /__|  \____/|__|   
+         \/          \/         \/    \/                \/     \/     \/                   
+          \_Welcome to LuaObfuscator.com   (Alpha 0.10.9) ~  Much Love, Ferib 
+
+]]--
+
+local StrToNumber = tonumber;
+local Byte = string.byte;
+local Char = string.char;
+local Sub = string.sub;
+local Subg = string.gsub;
+local Rep = string.rep;
+local Concat = table.concat;
+local Insert = table.insert;
+local LDExp = math.ldexp;
+local GetFEnv = getfenv or function()
+	return _ENV;
+end;
+local Setmetatable = setmetatable;
+local PCall = pcall;
+local Select = select;
+local Unpack = unpack or table.unpack;
+local ToNumber = tonumber;
+local function VMCall(ByteString, vmenv, ...)
+	local DIP = 1;
+	local repeatNext;
+	ByteString = Subg(Sub(ByteString, 5), "..", function(byte)
+		if (Byte(byte, 2) == 81) then
+			repeatNext = StrToNumber(Sub(byte, 1, 1));
+			return "";
+		else
+			local a = Char(StrToNumber(byte, 16));
+			if (repeatNext or (4593 <= 2672)) then
+				local b = Rep(a, repeatNext);
+				repeatNext = nil;
+				return b;
+			else
+				return a;
+			end
+		end
+	end);
+	local function gBit(Bit, Start, End)
+		if End then
+			local Res = (Bit / (2 ^ (Start - 1))) % (2 ^ (((End - 1) - (Start - 1)) + 1));
+			return Res - (Res % 1);
+		else
+			local Plc = 2 ^ (Start - 1);
+			return (((Bit % (Plc + Plc)) >= Plc) and 1) or 0;
+		end
+	end
+	local function gBits8()
+		local a = Byte(ByteString, DIP, DIP);
+		DIP = DIP + 1;
+		return a;
+	end
+	local function gBits16()
+		local a, b = Byte(ByteString, DIP, DIP + 2);
+		DIP = DIP + 2;
+		return (b * 256) + a;
+	end
+	local function gBits32()
+		local a, b, c, d = Byte(ByteString, DIP, DIP + 3);
+		DIP = DIP + 4;
+		return (d * 16777216) + (c * 65536) + (b * 256) + a;
+	end
+	local function gFloat()
+		local Left = gBits32();
+		local Right = gBits32();
+		local IsNormal = 1;
+		local Mantissa = (gBit(Right, 1, 20) * (2 ^ 32)) + Left;
+		local Exponent = gBit(Right, 21, 31);
+		local Sign = ((gBit(Right, 32) == 1) and -1) or 1;
+		if ((Exponent == 0) or (1168 > 3156)) then
+			if ((Mantissa == 0) or (572 > 4486)) then
+				return Sign * 0;
+			else
+				Exponent = 1;
+				IsNormal = 0;
+			end
+		elseif ((1404 == 1404) and (Exponent == 2047)) then
+			return ((Mantissa == 0) and (Sign * (1 / 0))) or (Sign * NaN);
+		end
+		return LDExp(Sign, Exponent - 1023) * (IsNormal + (Mantissa / (2 ^ 52)));
+	end
+	local function gString(Len)
+		local Str;
+		if not Len then
+			Len = gBits32();
+			if (Len == 0) then
+				return "";
+			end
+		end
+		Str = Sub(ByteString, DIP, (DIP + Len) - 1);
+		DIP = DIP + Len;
+		local FStr = {};
+		for Idx = 1, #Str do
+			FStr[Idx] = Char(Byte(Sub(Str, Idx, Idx)));
+		end
+		return Concat(FStr);
+	end
+	local gInt = gBits32;
+	local function _R(...)
+		return {...}, Select("#", ...);
+	end
+	local function Deserialize()
+		local Instrs = {};
+		local Functions = {};
+		local Lines = {};
+		local Chunk = {Instrs,Functions,nil,Lines};
+		local ConstCount = gBits32();
+		local Consts = {};
+		for Idx = 1, ConstCount do
+			local Type = gBits8();
+			local Cons;
+			if ((Type == 1) or (3748 < 2212)) then
+				Cons = gBits8() ~= 0;
+			elseif ((Type == 2) or (1180 == 2180)) then
+				Cons = gFloat();
+			elseif ((4090 < 4653) and (Type == 3)) then
+				Cons = gString();
+			end
+			Consts[Idx] = Cons;
+		end
+		Chunk[3] = gBits8();
+		for Idx = 1, gBits32() do
+			local Descriptor = gBits8();
+			if ((gBit(Descriptor, 1, 1) == 0) or (2652 < 196)) then
+				local Type = gBit(Descriptor, 2, 3);
+				local Mask = gBit(Descriptor, 4, 6);
+				local Inst = {gBits16(),gBits16(),nil,nil};
+				if (Type == 0) then
+					Inst[3] = gBits16();
+					Inst[4] = gBits16();
+				elseif (Type == 1) then
+					Inst[3] = gBits32();
+				elseif ((4135 < 4817) and (Type == 2)) then
+					Inst[3] = gBits32() - (2 ^ 16);
+				elseif (Type == 3) then
+					Inst[3] = gBits32() - (2 ^ 16);
+					Inst[4] = gBits16();
+				end
+				if (gBit(Mask, 1, 1) == 1) then
+					Inst[2] = Consts[Inst[2]];
+				end
+				if ((272 == 272) and (gBit(Mask, 2, 2) == 1)) then
+					Inst[3] = Consts[Inst[3]];
+				end
+				if (gBit(Mask, 3, 3) == 1) then
+					Inst[4] = Consts[Inst[4]];
+				end
+				Instrs[Idx] = Inst;
+			end
+		end
+		for Idx = 1, gBits32() do
+			Functions[Idx - 1] = Deserialize();
+		end
+		return Chunk;
+	end
+	local function Wrap(Chunk, Upvalues, Env)
+		local Instr = Chunk[1];
+		local Proto = Chunk[2];
+		local Params = Chunk[3];
+		return function(...)
+			local Instr = Instr;
+			local Proto = Proto;
+			local Params = Params;
+			local _R = _R;
+			local VIP = 1;
+			local Top = -1;
+			local Vararg = {};
+			local Args = {...};
+			local PCount = Select("#", ...) - 1;
+			local Lupvals = {};
+			local Stk = {};
+			for Idx = 0, PCount do
+				if (Idx >= Params) then
+					Vararg[Idx - Params] = Args[Idx + 1];
+				else
+					Stk[Idx] = Args[Idx + 1];
+				end
+			end
+			local Varargsz = (PCount - Params) + 1;
+			local Inst;
+			local Enum;
+			while true do
+				Inst = Instr[VIP];
+				Enum = Inst[1];
+				if ((100 <= 3123) and (Enum <= 56)) then
+					if ((Enum <= 27) or (1369 > 4987)) then
+						if ((Enum <= 13) or (863 >= 4584)) then
+							if (Enum <= 6) then
+								if ((Enum <= 2) or (724 >= 1668)) then
+									if (Enum <= 0) then
+										Stk[Inst[2]] = {};
+									elseif (Enum == 1) then
+										local A = Inst[2];
+										local Results, Limit = _R(Stk[A](Stk[A + 1]));
+										Top = (Limit + A) - 1;
+										local Edx = 0;
+										for Idx = A, Top do
+											Edx = Edx + 1;
+											Stk[Idx] = Results[Edx];
+										end
+									else
+										local A = Inst[2];
+										do
+											return Unpack(Stk, A, A + Inst[3]);
+										end
+									end
+								elseif (Enum <= 4) then
+									if (Enum > 3) then
+										Stk[Inst[2]] = not Stk[Inst[3]];
+									else
+										Stk[Inst[2]] = Upvalues[Inst[3]];
+										VIP = VIP + 1;
+										Inst = Instr[VIP];
+										Stk[Inst[2]][Stk[Inst[3]]] = Inst[4];
+										VIP = VIP + 1;
+										Inst = Instr[VIP];
+										Stk[Inst[2]] = Upvalues[Inst[3]];
+										VIP = VIP + 1;
+										Inst = Instr[VIP];
+										Stk[Inst[2]][Stk[Inst[3]]] = Inst[4];
+										VIP = VIP + 1;
+										Inst = Instr[VIP];
+										Stk[Inst[2]] = Upvalues[Inst[3]];
+										VIP = VIP + 1;
+										Inst = Instr[VIP];
+										Stk[Inst[2]] = Stk[Inst[3]][Stk[Inst[4]]];
+										VIP = VIP + 1;
+										Inst = Instr[VIP];
+										if Stk[Inst[2]] then
+											VIP = VIP + 1;
+										else
+											VIP = Inst[3];
+										end
+									end
+								elseif (Enum == 5) then
+									local A;
+									A = Inst[2];
+									Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									if ((428 < 1804) and Stk[Inst[2]]) then
+										VIP = VIP + 1;
+									else
+										VIP = Inst[3];
+									end
+								else
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									if ((Stk[Inst[2]] == Stk[Inst[4]]) or (3325 > 4613)) then
+										VIP = VIP + 1;
+									else
+										VIP = Inst[3];
+									end
+								end
+							elseif (Enum <= 9) then
+								if ((Enum <= 7) or (4950 <= 4553)) then
+									Stk[Inst[2]][Stk[Inst[3]]] = Stk[Inst[4]];
+								elseif ((2665 <= 3933) and (Enum > 8)) then
+									local K;
+									local B;
+									local A;
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									B = Inst[3];
+									K = Stk[B];
+									for Idx = B + 1, Inst[4] do
+										K = K .. Stk[Idx];
+									end
+									Stk[Inst[2]] = K;
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Env[Inst[3]];
+								elseif (Stk[Inst[2]] ~= Inst[4]) then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif (Enum <= 11) then
+								if (Enum == 10) then
+									local A = Inst[2];
+									local B = Stk[Inst[3]];
+									Stk[A + 1] = B;
+									Stk[A] = B[Inst[4]];
+								else
+									local B;
+									local A;
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									B = Stk[Inst[3]];
+									Stk[A + 1] = B;
+									Stk[A] = B[Inst[4]];
+								end
+							elseif (Enum == 12) then
+								local B;
+								local A;
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+							else
+								local K;
+								local B;
+								local A;
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								B = Inst[3];
+								K = Stk[B];
+								for Idx = B + 1, Inst[4] do
+									K = K .. Stk[Idx];
+								end
+								Stk[Inst[2]] = K;
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								do
+									return;
+								end
+							end
+						elseif ((3273 == 3273) and (Enum <= 20)) then
+							if ((3824 > 409) and (Enum <= 16)) then
+								if (Enum <= 14) then
+									Stk[Inst[2]][Inst[3]] = Inst[4];
+								elseif ((2087 == 2087) and (Enum > 15)) then
+									local A = Inst[2];
+									Stk[A] = Stk[A](Stk[A + 1]);
+								else
+									local A;
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									if (Stk[Inst[2]] or (3404 > 4503)) then
+										VIP = VIP + 1;
+									else
+										VIP = Inst[3];
+									end
+								end
+							elseif (Enum <= 18) then
+								if (Enum == 17) then
+									Stk[Inst[2]][Stk[Inst[3]]] = Inst[4];
+								else
+									local A;
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Inst[4];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Inst[4];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Inst[4];
+								end
+							elseif (Enum > 19) then
+								local K;
+								local B;
+								local A;
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								B = Inst[3];
+								K = Stk[B];
+								for Idx = B + 1, Inst[4] do
+									K = K .. Stk[Idx];
+								end
+								Stk[Inst[2]] = K;
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								do
+									return;
+								end
+							else
+								local A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							end
+						elseif ((Enum <= 23) or (3506 <= 1309)) then
+							if (Enum <= 21) then
+								local A;
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Stk[Inst[4]]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if Stk[Inst[2]] then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif ((2955 == 2955) and (Enum == 22)) then
+								local A = Inst[2];
+								local Cls = {};
+								for Idx = 1, #Lupvals do
+									local List = Lupvals[Idx];
+									for Idz = 0, #List do
+										local Upv = List[Idz];
+										local NStk = Upv[1];
+										local DIP = Upv[2];
+										if ((NStk == Stk) and (DIP >= A)) then
+											Cls[DIP] = NStk[DIP];
+											Upv[1] = Cls;
+										end
+									end
+								end
+							else
+								local A = Inst[2];
+								local Results = {Stk[A](Unpack(Stk, A + 1, Top))};
+								local Edx = 0;
+								for Idx = A, Inst[4] do
+									Edx = Edx + 1;
+									Stk[Idx] = Results[Edx];
+								end
+							end
+						elseif (Enum <= 25) then
+							if ((Enum > 24) or (2903 == 1495)) then
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+							else
+								Stk[Inst[2]] = Inst[3];
+							end
+						elseif ((4546 >= 2275) and (Enum > 26)) then
+							local B = Inst[3];
+							local K = Stk[B];
+							for Idx = B + 1, Inst[4] do
+								K = K .. Stk[Idx];
+							end
+							Stk[Inst[2]] = K;
+						else
+							local A;
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+						end
+					elseif ((819 >= 22) and (Enum <= 41)) then
+						if (Enum <= 34) then
+							if ((3162 == 3162) and (Enum <= 30)) then
+								if ((Enum <= 28) or (2369 > 4429)) then
+									local Results;
+									local Edx;
+									local Results, Limit;
+									local B;
+									local A;
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									B = Stk[Inst[3]];
+									Stk[A + 1] = B;
+									Stk[A] = B[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Results, Limit = _R(Stk[A](Stk[A + 1]));
+									Top = (Limit + A) - 1;
+									Edx = 0;
+									for Idx = A, Top do
+										Edx = Edx + 1;
+										Stk[Idx] = Results[Edx];
+									end
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Results = {Stk[A](Unpack(Stk, A + 1, Top))};
+									Edx = 0;
+									for Idx = A, Inst[4] do
+										Edx = Edx + 1;
+										Stk[Idx] = Results[Edx];
+									end
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									VIP = Inst[3];
+								elseif (Enum > 29) then
+									local A;
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Inst[4];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = {};
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Inst[4];
+								else
+									Stk[Inst[2]] = Inst[3] ~= 0;
+								end
+							elseif ((4095 >= 3183) and (Enum <= 32)) then
+								if ((Enum == 31) or (3711 < 1008)) then
+									local A;
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								else
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								end
+							elseif (Enum > 33) then
+								local B;
+								local A;
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if (not Stk[Inst[2]] or (1049 <= 906)) then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							else
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+							end
+						elseif (Enum <= 37) then
+							if (Enum <= 35) then
+								VIP = Inst[3];
+							elseif (Enum > 36) then
+								local A;
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+							else
+								Stk[Inst[2]]();
+							end
+						elseif ((4513 > 2726) and (Enum <= 39)) then
+							if (Enum == 38) then
+								local A;
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							elseif (Stk[Inst[2]] < Stk[Inst[4]]) then
+								VIP = VIP + 1;
+							else
+								VIP = Inst[3];
+							end
+						elseif ((Enum > 40) or (1481 >= 2658)) then
+							local Results;
+							local Edx;
+							local Results, Limit;
+							local B;
+							local A;
+							A = Inst[2];
+							Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Results, Limit = _R(Stk[A](Stk[A + 1]));
+							Top = (Limit + A) - 1;
+							Edx = 0;
+							for Idx = A, Top do
+								Edx = Edx + 1;
+								Stk[Idx] = Results[Edx];
+							end
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Results = {Stk[A](Unpack(Stk, A + 1, Top))};
+							Edx = 0;
+							for Idx = A, Inst[4] do
+								Edx = Edx + 1;
+								Stk[Idx] = Results[Edx];
+							end
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							VIP = Inst[3];
+						else
+							local A = Inst[2];
+							Stk[A](Unpack(Stk, A + 1, Inst[3]));
+						end
+					elseif ((Enum <= 48) or (3220 == 1364)) then
+						if (Enum <= 44) then
+							if (Enum <= 42) then
+								local A;
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if Stk[Inst[2]] then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif (Enum == 43) then
+								local K;
+								local B;
+								local A;
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								B = Inst[3];
+								K = Stk[B];
+								for Idx = B + 1, Inst[4] do
+									K = K .. Stk[Idx];
+								end
+								Stk[Inst[2]] = K;
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Upvalues[Inst[3]] = Stk[Inst[2]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+							else
+								local A;
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+							end
+						elseif ((Enum <= 46) or (1054 > 3392)) then
+							if ((Enum > 45) or (676 >= 1642)) then
+								do
+									return;
+								end
+							else
+								local A;
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+							end
+						elseif (Enum > 47) then
+							local B;
+							local A;
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+						else
+							local A;
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+						end
+					elseif ((4136 > 2397) and (Enum <= 52)) then
+						if (Enum <= 50) then
+							if (Enum > 49) then
+								local A = Inst[2];
+								local C = Inst[4];
+								local CB = A + 2;
+								local Result = {Stk[A](Stk[A + 1], Stk[CB])};
+								for Idx = 1, C do
+									Stk[CB + Idx] = Result[Idx];
+								end
+								local R = Result[1];
+								if (R or (4334 == 4245)) then
+									Stk[CB] = R;
+									VIP = Inst[3];
+								else
+									VIP = VIP + 1;
+								end
+							else
+								local B;
+								local A;
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								do
+									return;
+								end
+							end
+						elseif ((Enum == 51) or (4276 <= 3031)) then
+							local A;
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							VIP = Inst[3];
+						else
+							local B;
+							local A;
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+						end
+					elseif (Enum <= 54) then
+						if ((Enum > 53) or (4782 <= 1199)) then
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = not Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							if (Stk[Inst[2]] or (4864 < 1902)) then
+								VIP = VIP + 1;
+							else
+								VIP = Inst[3];
+							end
+						else
+							local K;
+							local B;
+							local A;
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							B = Inst[3];
+							K = Stk[B];
+							for Idx = B + 1, Inst[4] do
+								K = K .. Stk[Idx];
+							end
+							Stk[Inst[2]] = K;
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							do
+								return;
+							end
+						end
+					elseif ((4839 >= 3700) and (Enum > 55)) then
+						local B;
+						local A;
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						B = Stk[Inst[3]];
+						Stk[A + 1] = B;
+						Stk[A] = B[Inst[4]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A](Unpack(Stk, A + 1, Inst[3]));
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						do
+							return;
+						end
+					else
+						local A = Inst[2];
+						Stk[A](Stk[A + 1]);
+					end
+				elseif (Enum <= 85) then
+					if ((Enum <= 70) or (1075 > 1918)) then
+						if (Enum <= 63) then
+							if ((396 <= 3804) and (Enum <= 59)) then
+								if ((Enum <= 57) or (4169 == 2187)) then
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								elseif ((1406 == 1406) and (Enum > 58)) then
+									local B;
+									local A;
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									B = Stk[Inst[3]];
+									Stk[A + 1] = B;
+									Stk[A] = B[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									for Idx = Inst[2], Inst[3] do
+										Stk[Idx] = nil;
+									end
+								else
+									local A;
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Stk[A + 1]);
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									if ((1531 < 4271) and Stk[Inst[2]]) then
+										VIP = VIP + 1;
+									else
+										VIP = Inst[3];
+									end
+								end
+							elseif (Enum <= 61) then
+								if ((635 == 635) and (Enum == 60)) then
+									local A;
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+								else
+									local B;
+									local A;
+									Stk[Inst[2]] = Upvalues[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]]();
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Env[Inst[3]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									B = Stk[Inst[3]];
+									Stk[A + 1] = B;
+									Stk[A] = B[Inst[4]];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									Stk[Inst[2]] = Inst[3];
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									A = Inst[2];
+									Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+									VIP = VIP + 1;
+									Inst = Instr[VIP];
+									B = Stk[Inst[4]];
+									if B then
+										VIP = VIP + 1;
+									else
+										Stk[Inst[2]] = B;
+										VIP = Inst[3];
+									end
+								end
+							elseif (Enum == 62) then
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = not Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Upvalues[Inst[3]] = Stk[Inst[2]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if Stk[Inst[2]] then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							else
+								Stk[Inst[2]] = {};
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Stk[Inst[3]]] = Stk[Inst[4]];
+							end
+						elseif ((3373 <= 3556) and (Enum <= 66)) then
+							if ((Enum <= 64) or (3291 < 3280)) then
+								if ((4386 >= 873) and not Stk[Inst[2]]) then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif (Enum > 65) then
+								if ((921 <= 1102) and Stk[Inst[2]]) then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif (Inst[2] < Stk[Inst[4]]) then
+								VIP = Inst[3];
+							else
+								VIP = VIP + 1;
+							end
+						elseif (Enum <= 68) then
+							if (Enum == 67) then
+								local B;
+								local A;
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if not Stk[Inst[2]] then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							else
+								local B;
+								local A;
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+							end
+						elseif (Enum == 69) then
+							local B;
+							local A;
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+						else
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+						end
+					elseif (Enum <= 77) then
+						if ((4706 >= 963) and (Enum <= 73)) then
+							if ((Enum <= 71) or (960 <= 876)) then
+								if ((Stk[Inst[2]] ~= Stk[Inst[4]]) or (2066 == 932)) then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif ((4825 < 4843) and (Enum > 72)) then
+								if ((Stk[Inst[2]] == Inst[4]) or (3877 >= 4537)) then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							else
+								local A;
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								do
+									return Unpack(Stk, A, A + Inst[3]);
+								end
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								do
+									return;
+								end
+							end
+						elseif ((Enum <= 75) or (4315 < 1726)) then
+							if (Enum == 74) then
+								local B;
+								local A;
+								Stk[Inst[2]] = Stk[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+							else
+								local A;
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Inst[4];
+							end
+						elseif (Enum == 76) then
+							local B;
+							local A;
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+						else
+							local A = Inst[2];
+							do
+								return Unpack(Stk, A, Top);
+							end
+						end
+					elseif (Enum <= 81) then
+						if (Enum <= 79) then
+							if (Enum == 78) then
+								Stk[Inst[2]] = Stk[Inst[3]][Stk[Inst[4]]];
+							else
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							end
+						elseif ((Enum == 80) or (3679 < 625)) then
+							Stk[Inst[2]] = Wrap(Proto[Inst[3]], nil, Env);
+						else
+							local K;
+							local B;
+							local A;
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							B = Inst[3];
+							K = Stk[B];
+							for Idx = B + 1, Inst[4] do
+								K = K .. Stk[Idx];
+							end
+							Stk[Inst[2]] = K;
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+						end
+					elseif (Enum <= 83) then
+						if ((Enum == 82) or (4625 < 632)) then
+							local B;
+							local A;
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							do
+								return;
+							end
+						else
+							local B;
+							local A;
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							if not Stk[Inst[2]] then
+								VIP = VIP + 1;
+							else
+								VIP = Inst[3];
+							end
+						end
+					elseif (Enum == 84) then
+						local A;
+						Stk[Inst[2]] = Env[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Inst[3];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Inst[3];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Inst[3];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Env[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Inst[3];
+					else
+						local A;
+						Stk[Inst[2]] = Stk[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A] = Stk[A](Stk[A + 1]);
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Stk[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A] = Stk[A](Stk[A + 1]);
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						if (Stk[Inst[2]] or (83 > 1780)) then
+							VIP = VIP + 1;
+						else
+							VIP = Inst[3];
+						end
+					end
+				elseif (Enum <= 99) then
+					if (Enum <= 92) then
+						if ((546 <= 1077) and (Enum <= 88)) then
+							if ((Enum <= 86) or (996 > 4301)) then
+								local B;
+								local A;
+								A = Inst[2];
+								B = Stk[Inst[3]];
+								Stk[A + 1] = B;
+								Stk[A] = B[Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Stk[Inst[4]]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if Stk[Inst[2]] then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							elseif (Enum == 87) then
+								do
+									return Stk[Inst[2]];
+								end
+							else
+								local A = Inst[2];
+								local Results = {Stk[A]()};
+								local Limit = Inst[4];
+								local Edx = 0;
+								for Idx = A, Limit do
+									Edx = Edx + 1;
+									Stk[Idx] = Results[Edx];
+								end
+							end
+						elseif ((4070 > 687) and (Enum <= 90)) then
+							if ((Enum == 89) or (656 >= 3330)) then
+								local A;
+								Stk[Inst[2]] = Env[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Inst[3];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								A = Inst[2];
+								Stk[A](Stk[A + 1]);
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Upvalues[Inst[3]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+								VIP = VIP + 1;
+								Inst = Instr[VIP];
+								if Stk[Inst[2]] then
+									VIP = VIP + 1;
+								else
+									VIP = Inst[3];
+								end
+							else
+								Stk[Inst[2]] = Env[Inst[3]];
+							end
+						elseif ((Enum > 91) or (2492 <= 335)) then
+							local B;
+							local A;
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							do
+								return;
+							end
+						else
+							Stk[Inst[2]] = Stk[Inst[3]];
+						end
+					elseif ((4322 >= 2562) and (Enum <= 95)) then
+						if (Enum <= 93) then
+							local NewProto = Proto[Inst[3]];
+							local NewUvals;
+							local Indexes = {};
+							NewUvals = Setmetatable({}, {__index=function(_, Key)
+								local Val = Indexes[Key];
+								return Val[1][Val[2]];
+							end,__newindex=function(_, Key, Value)
+								local Val = Indexes[Key];
+								Val[1][Val[2]] = Value;
+							end});
+							for Idx = 1, Inst[4] do
+								VIP = VIP + 1;
+								local Mvm = Instr[VIP];
+								if ((Mvm[1] == 91) or (3637 >= 3770)) then
+									Indexes[Idx - 1] = {Stk,Mvm[3]};
+								else
+									Indexes[Idx - 1] = {Upvalues,Mvm[3]};
+								end
+								Lupvals[#Lupvals + 1] = Indexes;
+							end
+							Stk[Inst[2]] = Wrap(NewProto, NewUvals, Env);
+						elseif ((Enum == 94) or (2379 > 4578)) then
+							local A;
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							VIP = Inst[3];
+						else
+							local K;
+							local B;
+							local A;
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							B = Inst[3];
+							K = Stk[B];
+							for Idx = B + 1, Inst[4] do
+								K = K .. Stk[Idx];
+							end
+							Stk[Inst[2]] = K;
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+						end
+					elseif ((Enum <= 97) or (483 > 743)) then
+						if ((2454 > 578) and (Enum > 96)) then
+							local B;
+							local A;
+							A = Inst[2];
+							Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+						else
+							local B;
+							local A;
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Stk[Inst[4]]];
+						end
+					elseif ((930 < 4458) and (Enum > 98)) then
+						local K;
+						local B;
+						local A;
+						Stk[Inst[2]] = Inst[3];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Env[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A] = Stk[A](Stk[A + 1]);
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						B = Inst[3];
+						K = Stk[B];
+						for Idx = B + 1, Inst[4] do
+							K = K .. Stk[Idx];
+						end
+						Stk[Inst[2]] = K;
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+					elseif (Stk[Inst[2]] == Stk[Inst[4]]) then
+						VIP = VIP + 1;
+					else
+						VIP = Inst[3];
+					end
+				elseif ((662 <= 972) and (Enum <= 106)) then
+					if ((4370 == 4370) and (Enum <= 102)) then
+						if ((Enum <= 100) or (4762 <= 861)) then
+							local B;
+							local A;
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							if not Stk[Inst[2]] then
+								VIP = VIP + 1;
+							else
+								VIP = Inst[3];
+							end
+						elseif (Enum == 101) then
+							local A;
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+						else
+							for Idx = Inst[2], Inst[3] do
+								Stk[Idx] = nil;
+							end
+						end
+					elseif ((Enum <= 104) or (1412 == 4264)) then
+						if ((Enum == 103) or (3168 < 2153)) then
+							local B;
+							local A;
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							B = Stk[Inst[3]];
+							Stk[A + 1] = B;
+							Stk[A] = B[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A](Stk[A + 1]);
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Upvalues[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Inst[4];
+						else
+							local B = Stk[Inst[4]];
+							if not B then
+								VIP = VIP + 1;
+							else
+								Stk[Inst[2]] = B;
+								VIP = Inst[3];
+							end
+						end
+					elseif ((Enum == 105) or (4976 < 1332)) then
+						Stk[Inst[2]] = Inst[3] ~= 0;
+						VIP = VIP + 1;
+					else
+						local K;
+						local B;
+						local A;
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Inst[3];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Env[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A] = Stk[A](Stk[A + 1]);
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						B = Inst[3];
+						K = Stk[B];
+						for Idx = B + 1, Inst[4] do
+							K = K .. Stk[Idx];
+						end
+						Stk[Inst[2]] = K;
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Env[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]] = Upvalues[Inst[3]];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						A = Inst[2];
+						Stk[A](Stk[A + 1]);
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						do
+							return;
+						end
+					end
+				elseif ((4628 == 4628) and (Enum <= 110)) then
+					if (Enum <= 108) then
+						if ((Enum == 107) or (54 == 395)) then
+							local A;
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Inst[3];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							A = Inst[2];
+							Stk[A] = Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]][Inst[3]] = Stk[Inst[4]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Env[Inst[3]];
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+						else
+							local A;
+							A = Inst[2];
+							Stk[A](Unpack(Stk, A + 1, Inst[3]));
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = {};
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = {};
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							Stk[Inst[2]] = {};
+							VIP = VIP + 1;
+							Inst = Instr[VIP];
+							for Idx = Inst[2], Inst[3] do
+								Stk[Idx] = nil;
+							end
+						end
+					elseif (Enum == 109) then
+						Upvalues[Inst[3]] = Stk[Inst[2]];
+					else
+						Stk[Inst[2]][Inst[3]] = Inst[4];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Inst[4];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Inst[4];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Inst[4];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Inst[4];
+						VIP = VIP + 1;
+						Inst = Instr[VIP];
+						Stk[Inst[2]][Inst[3]] = Inst[4];
+					end
+				elseif ((82 == 82) and (Enum <= 112)) then
+					if (Enum == 111) then
+						local B = Stk[Inst[4]];
+						if B then
+							VIP = VIP + 1;
+						else
+							Stk[Inst[2]] = B;
+							VIP = Inst[3];
+						end
+					else
+						local A = Inst[2];
+						local Results = {Stk[A](Stk[A + 1])};
+						local Edx = 0;
+						for Idx = A, Inst[4] do
+							Edx = Edx + 1;
+							Stk[Idx] = Results[Edx];
+						end
+					end
+				elseif ((Enum == 113) or (581 < 282)) then
+					local A;
+					Stk[Inst[2]] = Env[Inst[3]];
+					VIP = VIP + 1;
+					Inst = Instr[VIP];
+					Stk[Inst[2]] = Upvalues[Inst[3]];
+					VIP = VIP + 1;
+					Inst = Instr[VIP];
+					Stk[Inst[2]] = Stk[Inst[3]][Inst[4]];
+					VIP = VIP + 1;
+					Inst = Instr[VIP];
+					A = Inst[2];
+					Stk[A] = Stk[A](Stk[A + 1]);
+					VIP = VIP + 1;
+					Inst = Instr[VIP];
+					if (not Stk[Inst[2]] or (4609 < 2495)) then
+						VIP = VIP + 1;
+					else
+						VIP = Inst[3];
+					end
+				else
+					local A = Inst[2];
+					do
+						return Stk[A](Unpack(Stk, A + 1, Inst[3]));
+					end
+				end
+				VIP = VIP + 1;
+			end
+		end;
+	end
+	return Wrap(Deserialize(), {}, vmenv)(...);
+end
+return VMCall("LOL!683Q0003023Q005F4703063Q004F594231323303043Q0067616D6503073Q00506C6179657273030B3Q004C6F63616C506C6179657203043Q004B69636B034D3Q00556E617574686F72697A656420457865637574696F6E3A20506C656173652075736520746865206F2Q66696369616C204B65792053797374656D20746F2072756E20536372697074204E616D65030A3Q004765745365727669636503103Q0055736572496E7075745365727669636503083Q00496E7374616E63652Q033Q006E657703093Q005363722Q656E47756903063Q00506172656E74030C3Q0057616974466F724368696C6403093Q00506C61796572477569030C3Q0052657365744F6E537061776E010003053Q004672616D6503043Q0053697A6503053Q005544696D32028Q00025Q00C07240025Q0080714003083Q00506F736974696F6E026Q00E03F025Q00C062C0025Q008061C003103Q004261636B67726F756E64436F6C6F723303063Q00436F6C6F723303073Q0066726F6D524742026Q003940030F3Q00426F7264657253697A65506978656C03073Q0056697369626C6503063Q004163746976652Q0103093Q004472612Q6761626C6503083Q005549436F726E6572030C3Q00436F726E657252616469757303043Q005544696D026Q00244003093Q00546578744C6162656C03043Q005465787403113Q0068652Q6C63757276656420686974626F78026Q00F03F026Q003E4003163Q004261636B67726F756E645472616E73706172656E6379030A3Q0054657874436F6C6F7233025Q00E06F4003043Q00466F6E7403043Q00456E756D030A3Q00476F7468616D426F6C6403083Q005465787453697A65026Q003240030C3Q006D616465206865722073696E026Q003440026Q0034C0026Q00594003063Q00476F7468616D026Q002C4003113Q005472616E73706172656E63793A20302E34025Q00805140025Q00C0624003073Q0054657874426F78025Q00406540026Q0049402Q033Q00302E34025Q0080414003073Q0053697A653A203203013Q0032026Q33FB3F026Q00144003183Q00726278612Q73657469643A2Q2F31383331323Q3331393103183Q00726278612Q73657469643A2Q2F31383331322Q333537313403183Q00726278612Q73657469643A2Q2F31383331322Q333831393703183Q00726278612Q73657469643A2Q2F31383331323334302Q313903183Q00726278612Q73657469643A2Q2F3138333132332Q3430323903183Q00726278612Q73657469643A2Q2F313833313233343635323403183Q00726278612Q73657469643A2Q2F31383331323334382Q373103183Q00726278612Q73657469643A2Q2F3138333132333531373630030D3Q0050756E63682053702Q65643A2003083Q00746F737472696E67025Q0040604003183Q0047657450726F70657274794368616E6765645369676E616C03073Q00436F2Q6E65637403093Q00466F6375734C6F737403043Q007461736B03053Q006465666572030A3Q005465787442752Q746F6E03093Q00416E74693A204F2Q46026Q003040026Q002040030A3Q00496E707574426567616E03093Q00776F726B7370616365030E3Q0046696E6446697273744368696C6403043Q004C697665030A3Q004368696C64412Q646564030C3Q004368696C6452656D6F766564030B3Q00506C61796572412Q646564030E3Q00506C6179657252656D6F76696E6703053Q007061697273030A3Q00476574506C617965727303053Q00737061776E026Q33C33F03113Q004D6F75736542752Q746F6E31436C69636B007B022Q00125A3Q00013Q0020465Q00020006403Q000B000100010004233Q000B000100125A3Q00033Q0020315Q000400206Q000500202Q00013Q000600122Q000300076Q0001000300016Q00013Q00125A3Q00033Q0020455Q000800122Q000200048Q0002000200122Q000100033Q00202Q00010001000800122Q000300096Q00010003000200202Q00023Q00054Q000300023Q00122Q0004000A3Q00202Q00040004000B00122Q0005000C6Q00040002000200202Q00050002000E00122Q0007000F6Q00050007000200102Q0004000D000500302Q00040010001100122Q0005000A3Q00202Q00050005000B00122Q000600126Q00050002000200122Q000600143Q00202Q00060006000B00122Q000700153Q00122Q000800163Q00122Q000900153Q00122Q000A00176Q0006000A000200102Q00050013000600122Q000600143Q00202Q00060006000B00122Q000700193Q00122Q0008001A3Q00122Q000900193Q00122Q000A001B6Q0006000A000200102Q00050018000600122Q0006001D3Q00202Q00060006001E00122Q0007001F3Q00122Q0008001F3Q00122Q0009001F6Q00060009000200102Q0005001C000600302Q00050020001500302Q00050021001100302Q00050022002300302Q00050024002300102Q0005000D000400122Q0006000A3Q00202Q00060006000B00122Q000700256Q000800056Q00060008000200122Q000700273Q00202Q00070007000B00122Q000800153Q00122Q000900286Q00070009000200102Q00060026000700122Q0007000A3Q00202Q00070007000B00122Q000800296Q00070002000200302Q0007002A002B00122Q000800143Q00202Q00080008000B00122Q0009002C3Q00122Q000A00153Q00122Q000B00153Q00122Q000C002D6Q0008000C000200102Q00070013000800302Q0007002E002C00122Q0008001D3Q00202Q00080008001E00122Q000900303Q00122Q000A00303Q00122Q000B00304Q00130008000B00020010250007002F000800122Q000800323Q00202Q00080008003100202Q00080008003300102Q00070031000800302Q00070034003500102Q0007000D000500122Q0008000A3Q00202Q00080008000B00122Q000900296Q000A00056Q0008000A000200302Q0008002A003600122Q000900143Q00202Q00090009000B00122Q000A002C3Q00122Q000B00153Q00122Q000C00153Q00122Q000D00376Q0009000D000200102Q00080013000900122Q000900143Q00202Q00090009000B00122Q000A00153Q00122Q000B00153Q00122Q000C002C3Q00122Q000D00386Q0009000D000200102Q00080018000900302Q0008002E002C00122Q0009001D3Q00202Q00090009001E00122Q000A00393Q00122Q000B00393Q00122Q000C00396Q0009000C000200102Q0008002F000900122Q000900323Q00202Q00090009003100202Q00090009003A00102Q00080031000900302Q00080034003B00122Q0009000A3Q00202Q00090009000B00122Q000A00296Q000B00056Q0009000B000200302Q0009002A003C00122Q000A00143Q00202Q000A000A000B00122Q000B00153Q00122Q000C00283Q00122Q000D00153Q00122Q000E003D6Q000A000E000200102Q00090018000A00122Q000A00143Q00202Q000A000A000B00122Q000B00153Q00122Q000C003E3Q00122Q000D00153Q00122Q000E00376Q000A000E000200102Q00090013000A00122Q000A001D3Q00202Q000A000A001E00122Q000B00303Q00122Q000C00303Q00122Q000D00306Q000A000D000200102Q0009002F000A00302Q0009002E002C00122Q000A000A3Q00202Q000A000A000B00122Q000B003F6Q000C00056Q000A000C000200122Q000B00143Q00202Q000B000B000B00122Q000C00153Q001218000D00403Q00121A000E00153Q00122Q000F003D6Q000B000F000200102Q000A0018000B00122Q000B00143Q00202Q000B000B000B00122Q000C00153Q00122Q000D00413Q00122Q000E00153Q00122Q000F00376Q000B000F000200102Q000A0013000B00302Q000A002A004200122Q000B001D3Q00202Q000B000B001E00122Q000C00303Q00122Q000D00303Q00122Q000E00306Q000B000E000200102Q000A002F000B00122Q000B001D3Q00202Q000B000B001E00122Q000C00433Q00122Q000D00433Q00122Q000E00436Q000B000E000200102Q000A001C000B00302Q000A0020001500122Q000B000A3Q00202Q000B000B000B00122Q000C00296Q000D00056Q000B000D000200302Q000B002A004400122Q000C00143Q00202Q000C000C000B00122Q000D00153Q00122Q000E00283Q00122Q000F00153Q00122Q001000396Q000C0010000200102Q000B0018000C00122Q000C00143Q00202Q000C000C000B00122Q000D00153Q00122Q000E003E3Q00122Q000F00153Q00122Q001000376Q000C0010000200102Q000B0013000C00122Q000C001D3Q00202Q000C000C001E00122Q000D00303Q00122Q000E00303Q00122Q000F00306Q000C000F000200102Q000B002F000C00302Q000B002E002C00122Q000C000A3Q00202Q000C000C000B00122Q000D003F6Q000E00056Q000C000E000200122Q000D00143Q00202Q000D000D000B00122Q000E00153Q00122Q000F00403Q00122Q001000153Q00122Q001100396Q000D0011000200102Q000C0018000D00122Q000D00143Q00202Q000D000D000B00122Q000E00153Q00122Q000F00413Q00122Q001000153Q00122Q001100376Q000D0011000200102Q000C0013000D00302Q000C002A0045001254000D001D3Q00202Q000D000D001E00122Q000E00303Q00122Q000F00303Q00122Q001000306Q000D0010000200102Q000C002F000D00122Q000D001D3Q00202Q000D000D001E00122Q000E00433Q001218000F00433Q00121E001000436Q000D0010000200102Q000C001C000D00302Q000C0020001500122Q000D00463Q00122Q000E00473Q00122Q000F00466Q0010000F6Q00113Q000800302Q00110048002300306E00110049002300302Q0011004A002300302Q0011004B002300302Q0011004C002300302Q0011004D002300302Q0011004E002300300E0011004F002300025000125Q00065D00130001000100012Q005B3Q00116Q00145Q00065D00150002000100012Q005B3Q00143Q00065D00160003000100012Q005B3Q00033Q00065D00170004000100082Q005B3Q00104Q005B3Q00164Q005B3Q00144Q005B3Q00174Q005B3Q00034Q005B3Q00154Q005B3Q00134Q005B3Q00123Q00125F0018000A3Q00202Q00180018000B00122Q001900296Q001A00056Q0018001A000200122Q001900503Q00122Q001A00516Q001B000F6Q001A000200024Q00190019001A00102Q0018002A001900122Q001900143Q00202Q00190019000B00122Q001A00153Q00122Q001B00283Q00122Q001C00153Q00122Q001D00526Q0019001D000200102Q00180018001900122Q001900143Q00202Q00190019000B00122Q001A00153Q00122Q001B003E3Q00122Q001C00153Q00122Q001D00376Q0019001D000200102Q00180013001900122Q0019001D3Q00202Q00190019001E00122Q001A00303Q00122Q001B00303Q00122Q001C00306Q0019001C000200102Q0018002F001900302Q0018002E002C00122Q001900323Q00202Q00190019003100202Q00190019003A00102Q00180031001900302Q00180034003B00122Q0019000A3Q00202Q00190019000B00122Q001A003F6Q001B00056Q0019001B000200122Q001A00143Q00202Q001A001A000B00122Q001B00153Q00122Q001C00403Q00122Q001D00153Q00122Q001E00526Q001A001E000200102Q00190018001A00122Q001A00143Q00202Q001A001A000B00122Q001B00153Q00122Q001C00413Q00122Q001D00153Q00122Q001E00376Q001A001E000200102Q00190013001A00122Q001A00516Q001B000F6Q001A0002000200102Q0019002A001A00122Q001A001D3Q00202Q001A001A001E00122Q001B00303Q00122Q001C00303Q00122Q001D00306Q001A001D000200102Q0019002F001A00122Q001A001D3Q00202Q001A001A001E00122Q001B00433Q00122Q001C00433Q00122Q001D00436Q001A001D000200102Q0019001C001A00302Q001900200015001221001A00323Q00202Q001A001A003100202Q001A001A003A00102Q00190031001A00302Q00190034003B00065D001A0005000100022Q005B3Q000D4Q005B3Q000E3Q00200A001B00190053001218001D002A4Q0013001B001D000200200A001B001B005400065D001D0006000100062Q005B3Q001A4Q005B3Q00194Q005B3Q00184Q005B3Q00104Q005B3Q00174Q005B3Q000F4Q0028001B001D0001002046001B0019005500200A001B001B005400065D001D0007000100052Q005B3Q001A4Q005B3Q00194Q005B3Q00184Q005B3Q00174Q005B3Q000F4Q0028001B001D000100125A001B00563Q002046001B001B005700065D001C0008000100022Q005B3Q00174Q005B3Q00104Q0065001B0002000100122Q001B000A3Q00202Q001B001B000B00122Q001C00586Q001D00056Q001B001D000200302Q001B002A005900122Q001C00143Q00202Q001C001C000B00122Q001D00153Q001218001E00173Q00123C001F00153Q00122Q0020002D6Q001C0020000200102Q001B0013001C00122Q001C00143Q00202Q001C001C000B00122Q001D00153Q00122Q001E00283Q00122Q001F00153Q00122Q002000404Q0013001C0020000200106B001B0018001C00122Q001C001D3Q00202Q001C001C001E00122Q001D00413Q00122Q001E003E3Q00122Q001F00306Q001C001F000200102Q001B001C001C00122Q001C001D3Q00202Q001C001C001E001218001D00303Q00124B001E00303Q00122Q001F00306Q001C001F000200102Q001B002F001C00122Q001C00323Q00202Q001C001C003100202Q001C001C003300102Q001B0031001C00302Q001B0034005A00302Q001B0020001500125A001C000A3Q002026001C001C000B00122Q001D00256Q001E001B6Q001C001E000200122Q001D00273Q00202Q001D001D000B00122Q001E00153Q00122Q001F005B6Q001D001F000200102Q001C0026001D002046001D0001005C00200A001D001D005400065D001F0009000100022Q005B3Q00054Q005B3Q00084Q006C001D001F00014Q001D8Q001E8Q001F8Q002000203Q0002500021000A3Q0002500022000B3Q0002500023000C3Q00065D0024000D000100022Q005B3Q001D4Q005B3Q00203Q00065D0025000E000100032Q005B3Q001D4Q005B3Q001E4Q005B3Q00203Q00065D0020000F000100072Q005B3Q000A4Q005B3Q000C4Q005B8Q005B3Q00024Q005B3Q001D4Q005B3Q001E4Q005B3Q00213Q00065D00260010000100042Q005B3Q00224Q005B3Q00234Q005B3Q00244Q005B3Q00253Q00065D00270011000100032Q005B3Q001F4Q005B3Q00234Q005B3Q00263Q00065D00280012000100062Q005B3Q001F4Q005B3Q00244Q005B3Q00264Q005B3Q00224Q005B3Q00274Q005B3Q00203Q00123B0029005D3Q00202Q00290029005E00122Q002B005F6Q0029002B00024Q002A002A3Q00065D002B0013000100042Q005B8Q005B3Q001F4Q005B3Q00274Q005B3Q002A3Q0006420029000F02013Q0004233Q000F02012Q005B002C002B4Q005B002D00294Q0037002C000200010004233Q0016020100125A002C005D3Q002046002C002C006000200A002C002C005400065D002E0014000100022Q005B3Q00294Q005B3Q002B4Q0028002C002E000100125A002C005D3Q002046002C002C006100200A002C002C005400065D002E0015000100022Q005B3Q00294Q005B3Q002A4Q0028002C002E0001002046002C3Q006200200A002C002C005400065D002E0016000100012Q005B3Q00284Q0028002C002E0001002046002C3Q006300200A002C002C005400065D002E0017000100032Q005B3Q001D4Q005B3Q001E4Q005B3Q001F4Q0029002C002E000100122Q002C00643Q00202Q002D3Q00654Q002D002E6Q002C3Q002E00044Q003102012Q005B003100284Q005B003200304Q0037003100020001000632002C002E020100020004233Q002E020100125A002C00663Q00065D002D0018000100012Q005B3Q00204Q0034002C0002000100202Q002C000A005300122Q002E002A6Q002C002E000200202Q002C002C005400065D002E0019000100032Q005B3Q00094Q005B3Q000A4Q005B3Q00204Q0061002C002E000100202Q002C000C005300122Q002E002A6Q002C002E000200202Q002C002C005400065D002E001A000100032Q005B3Q000B4Q005B3Q000C4Q005B3Q00204Q0028002C002E0001002046002C000A005500200A002C002C005400065D002E001B000100032Q005B3Q00094Q005B3Q000A4Q005B3Q00204Q0028002C002E0001002046002C000C005500200A002C002C005400065D002E001C000100032Q005B3Q000B4Q005B3Q000C4Q005B3Q00204Q0028002C002E0001000250002C001D6Q002D5Q00065D002E001E000100012Q005B3Q002D4Q001D002F5Q001218003000673Q00065D0031001F000100062Q005B3Q002E4Q005B3Q002D4Q005B3Q00314Q005B3Q00034Q005B3Q002F4Q005B3Q002C3Q00121F003200563Q00202Q0032003200574Q003300316Q00320002000100122Q003200563Q00202Q00320032006600065D00330020000100042Q005B3Q002F4Q005B3Q00034Q005B3Q002C4Q005B3Q00304Q00370032000200010020460032001B006800200A00320032005400065D00340021000100062Q005B3Q002F4Q005B3Q001B4Q005B3Q00314Q005B3Q00034Q005B3Q002C4Q005B3Q00084Q00280032003400012Q002E3Q00013Q00223Q00013Q0003053Q007063612Q6C01043Q00125A000100014Q005B00026Q00370001000200012Q002E3Q00017Q00043Q0003093Q00416E696D6174696F6E03083Q00746F737472696E67030B3Q00416E696D6174696F6E496403053Q006C6F776572010F3Q00066F0001000D00013Q0004233Q000D000100204600013Q00010006420001000D00013Q0004233Q000D00012Q001900015Q001260000200023Q00202Q00033Q000100202Q0003000300034Q00020002000200202Q0002000200044Q0002000200024Q0001000100022Q0057000100024Q002E3Q00017Q00033Q00030A3Q00446973636F2Q6E65637403053Q007063612Q6C00010E4Q001900016Q004E000100013Q0006420001000B00013Q0004233Q000B00010020460002000100010006420002000B00013Q0004233Q000B000100125A000200023Q00065D00033Q000100012Q005B3Q00014Q00370002000200012Q001900025Q00201100023Q00032Q002E3Q00013Q00013Q00013Q00030A3Q00446973636F2Q6E65637400044Q00197Q00200A5Q00012Q00373Q000200012Q002E3Q00017Q00083Q0003093Q00776F726B7370616365030E3Q0046696E6446697273744368696C6403043Q004C69766503043Q004E616D6503063Q00506172656E7403153Q0046696E6446697273744368696C644F66436C612Q7303083Q0048756D616E6F696403083Q00416E696D61746F7200223Q0012643Q00013Q00206Q000200122Q000200038Q0002000200064Q0008000100010004233Q000800012Q0066000100014Q0057000100023Q00200A00013Q00022Q001900035Q0020460003000300042Q00130001000300020006420001001100013Q0004233Q0011000100204600020001000500064000020013000100010004233Q001300012Q0066000200024Q0057000200023Q00200A000200010006001218000400074Q00130002000400020006400002001A000100010004233Q001A00012Q0066000300034Q0057000300023Q00200A000300020006001248000500086Q0003000500024Q000400016Q000500026Q000600036Q000400028Q00017Q000C3Q00030B3Q004C6976655761746368657203093Q00776F726B7370616365030A3Q004368696C64412Q64656403073Q00436F2Q6E656374030E3Q0046696E6446697273744368696C6403043Q004C697665030C3Q004D6F64656C5761746368657203063Q0069706169727303193Q00476574506C6179696E67416E696D6174696F6E547261636B73030F3Q00416E696D6174696F6E506C61796564030C3Q004D6F64656C52656D6F766564030F3Q00416E6365737472794368616E676564016C3Q0006680001000300013Q0004233Q000300012Q001900016Q006D00016Q0019000100014Q005800010001000300064000010029000100010004233Q002900012Q0019000400023Q00204600040004000100064000040015000100010004233Q001500012Q0019000400023Q00125A000500023Q00204600050005000300200A00050005000400065D00073Q000100022Q00193Q00034Q00198Q001300050007000200102000040001000500125A000400023Q00200A000400040005001218000600064Q00130004000600020006420004002800013Q0004233Q002800012Q0019000500023Q00204600050005000700064000050028000100010004233Q002800012Q0019000500023Q00204600060004000300200A00060006000400065D00080001000100032Q00193Q00044Q00193Q00034Q00198Q00130006000800020010200005000700062Q002E3Q00014Q0019000400053Q00120F000500016Q0004000200014Q000400053Q00122Q000500076Q00040002000100062Q0003004F00013Q0004233Q004F000100125A000400083Q00200A0005000300092Q0001000500064Q001700043Q00060004233Q004100012Q0019000900064Q005B000A00084Q00100009000200020006420009004000013Q0004233Q004000012Q0019000900073Q00065D000A0002000100022Q005B3Q00084Q00198Q00370009000200012Q001600075Q00063200040036000100020004233Q003600012Q0019000400054Q000B000500036Q0004000200014Q000400023Q00202Q00050003000300202Q00050005000400065D00070003000100032Q00193Q00064Q00193Q00074Q00198Q00130005000700022Q00070004000300050006420002005D00013Q0004233Q005D00012Q0019000400054Q000B000500026Q0004000200014Q000400023Q00202Q00050002000A00202Q00050005000400065D00070004000100032Q00193Q00064Q00193Q00074Q00198Q00130005000700022Q00070004000200052Q0019000400053Q0012300005000B6Q0004000200014Q000400023Q00202Q00050001000C00202Q00050005000400065D00070005000100052Q00193Q00054Q005B3Q00034Q005B3Q00024Q00193Q00034Q00198Q00130005000700020010200004000B00052Q002E3Q00013Q00063Q00043Q0003043Q004E616D6503043Q004C69766503043Q007461736B03053Q006465666572010A3Q00204600013Q000100264900010009000100020004233Q0009000100125A000100033Q00204600010001000400065D00023Q000100022Q00198Q00193Q00014Q00370001000200012Q002E3Q00013Q00018Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00033Q0003043Q004E616D6503043Q007461736B03053Q006465666572010C3Q00204600013Q00012Q001900025Q0020460002000200010006620001000B000100020004233Q000B000100125A000100023Q00204600010001000300065D00023Q000100022Q00193Q00014Q00193Q00024Q00370001000200012Q002E3Q00013Q00018Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00013Q00030B3Q0041646A75737453702Q656400054Q005C7Q00206Q00014Q000200018Q000200016Q00017Q00023Q002Q033Q00497341030E3Q00416E696D6174696F6E547261636B01103Q00200A00013Q0001001218000300024Q00130001000300020006420001000F00013Q0004233Q000F00012Q001900016Q005B00026Q00100001000200020006420001000F00013Q0004233Q000F00012Q0019000100013Q00065D00023Q000100022Q005B8Q00193Q00024Q00370001000200012Q002E3Q00013Q00013Q00013Q00030B3Q0041646A75737453702Q656400054Q005C7Q00206Q00014Q000200018Q000200016Q00019Q002Q00010B4Q001900016Q005B00026Q00100001000200020006420001000A00013Q0004233Q000A00012Q0019000100013Q00065D00023Q000100022Q005B8Q00193Q00024Q00370001000200012Q002E3Q00013Q00013Q00013Q00030B3Q0041646A75737453702Q656400054Q005C7Q00206Q00014Q000200018Q000200016Q00017Q00023Q0003043Q007461736B03053Q006465666572020F3Q0006400001000E000100010004233Q000E00012Q001900026Q002F000300016Q0002000200014Q00028Q000300026Q00020002000100122Q000200013Q00202Q00020002000200065D00033Q000100022Q00193Q00034Q00193Q00044Q00370002000200012Q002E3Q00013Q00018Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00013Q0003083Q00746F6E756D62657201113Q00125A000100014Q005B00026Q001000010002000200064000010007000100010004233Q000700012Q0066000200024Q0057000200024Q001900025Q0006270001000B000100020004233Q000B00012Q001900016Q0019000200013Q0006270002000F000100010004233Q000F00012Q0019000100014Q0057000100024Q002E3Q00017Q00043Q0003043Q0054657874030D3Q0050756E63682053702Q65643A2003083Q00746F737472696E6703053Q007063612Q6C001C4Q003A9Q00000100013Q00202Q0001000100016Q0002000200064Q001400013Q0004233Q001400012Q0019000100023Q00122B000200023Q00122Q000300036Q00048Q0003000200024Q00020002000300102Q0001000100026Q00033Q00122Q000100043Q00065D00023Q000100022Q00193Q00044Q00193Q00034Q00370001000200010004233Q001B00012Q0019000100023Q001263000200023Q00122Q000300036Q000400056Q0003000200024Q00020002000300102Q0001000100022Q002E3Q00013Q00018Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00043Q0003043Q005465787403083Q00746F737472696E67030D3Q0050756E63682053702Q65643A2003053Q007063612Q6C002A4Q003A9Q00000100013Q00202Q0001000100016Q0002000200064Q001800013Q0004233Q001800012Q0019000100013Q001209000200026Q00038Q00020002000200102Q0001000100024Q000100023Q00122Q000200033Q00122Q000300026Q00048Q0003000200024Q00020002000300102Q00010001000200122Q000100043Q00065D00023Q000100022Q00193Q00034Q005B8Q00370001000200010004233Q002900012Q0019000100013Q001251000200026Q000300046Q00020002000200102Q0001000100024Q000100023Q00122Q000200033Q00122Q000300026Q000400046Q0003000200024Q00020002000300102Q00010001000200122Q000100043Q00065D00020001000100022Q00193Q00034Q00193Q00044Q00370001000200012Q002E3Q00013Q00028Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00019Q003Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00019Q003Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00083Q0003073Q004B6579436F646503043Q00456E756D03013Q004D03073Q0056697369626C652Q0103043Q0077616974027Q0040010002193Q00200600023Q000100122Q000300023Q00202Q00030003000100202Q00030003000300062Q00020018000100030004233Q0018000100064000010018000100010004233Q001800012Q001900026Q003600035Q00202Q0003000300044Q000300033Q00102Q0002000400034Q00025Q00202Q00020002000400062Q0002001800013Q0004233Q001800012Q0019000200013Q00302D00020004000500122Q000200063Q00122Q000300076Q0002000200014Q000200013Q00302Q0002000400082Q002E3Q00017Q00093Q0003053Q007061697273030B3Q004765744368696C6472656E2Q033Q0049734103083Q004261736550617274030A3Q0043616E436F2Q6C696465010003083Q0043616E546F7563682Q0103083Q0043616E517565727901133Q0006403Q0003000100010004233Q000300012Q002E3Q00013Q00125A000100013Q00200A00023Q00022Q0001000200034Q001700013Q00030004233Q0010000100200A000600050003001218000800044Q00130006000800020006420006001000013Q0004233Q0010000100300E00050005000600300E00050007000800300E00050009000800063200010008000100020004233Q000800012Q002E3Q00017Q00043Q0003093Q00776F726B7370616365030E3Q0046696E6446697273744368696C6403043Q004C69766503043Q004E616D6501113Q0006403Q0004000100010004233Q000400012Q0066000100014Q0057000100023Q00125A000100013Q00200A000100010002001218000300034Q00130001000300020006400001000C000100010004233Q000C00012Q0066000200024Q0057000200023Q00200A00020001000200204600043Q00042Q0072000200044Q004D00026Q002E3Q00017Q00043Q00030E3Q0046696E6446697273744368696C6403073Q004B6E6F636B65642Q033Q0049734103093Q00422Q6F6C56616C756501123Q0006403Q0004000100010004233Q000400012Q0066000100014Q0057000100023Q00200A00013Q0001001218000300024Q00130001000300020006420001000F00013Q0004233Q000F000100200A000200010003001218000400044Q00130002000400020006420002000F00013Q0004233Q000F00012Q0057000100024Q0066000200024Q0057000200024Q002E3Q00017Q00043Q002Q033Q0049734103063Q00506C617965722Q0103053Q007063612Q6C010D3Q0006423Q000C00013Q0004233Q000C000100200A00013Q0001001218000300024Q00130001000300020006420001000C00013Q0004233Q000C00012Q001900015Q00201100013Q000300125A000100044Q0019000200014Q00370001000200012Q002E3Q00017Q000D3Q002Q033Q0049734103063Q00506C617965720003093Q00436861726163746572030E3Q0046696E6446697273744368696C6403103Q0048756D616E6F6964522Q6F745061727403083Q00426173655061727403043Q0053697A65030C3Q005472616E73706172656E6379030A3Q0043616E436F2Q6C69646503083Q0043616E546F75636803083Q0043616E517565727903053Q007063612Q6C01293Q0006423Q002800013Q0004233Q0028000100200A00013Q0001001218000300024Q00130001000300020006420001002800013Q0004233Q002800012Q001900015Q00201100013Q00032Q0019000100014Q004E000100013Q0006420001002500013Q0004233Q0025000100204600023Q00040006420002002500013Q0004233Q0025000100204600023Q000400200A000200020005001218000400064Q00130002000400020006420002002500013Q0004233Q0025000100200A000300020001001218000500074Q00130003000500020006420003002500013Q0004233Q0025000100204600030001000800103900020008000300202Q00030001000900102Q00020009000300202Q00030001000A00102Q0002000A000300202Q00030001000B00102Q0002000B000300202Q00030001000C00102Q0002000C000300125A0002000D4Q0019000300024Q00370002000200012Q002E3Q00017Q00143Q0003083Q00746F6E756D62657203043Q0054657874029A5Q99D93F027Q004003053Q007061697273030A3Q00476574506C617965727303093Q00436861726163746572030E3Q0046696E6446697273744368696C6403103Q0048756D616E6F6964522Q6F74506172742Q033Q0049734103083Q00426173655061727403043Q0053697A65030C3Q005472616E73706172656E6379030A3Q0043616E436F2Q6C69646503083Q0043616E546F75636803083Q0043616E517565727903073Q00566563746F72332Q033Q006E657701002Q0100613Q0012713Q00016Q00015Q00202Q0001000100026Q0002000200064Q0007000100010004233Q000700010012183Q00033Q00125A000100014Q0019000200013Q0020460002000200022Q00100001000200020006400001000E000100010004233Q000E0001001218000100043Q00125A000200054Q001C000300023Q00202Q0003000300064Q000300046Q00023Q000400044Q005E00012Q0019000700033Q0006470006005E000100070004233Q005E00010020460007000600070006420007005E00013Q0004233Q005E000100204600070006000700205600070007000800122Q000900096Q0007000900024Q000800046Q00080008000600062Q0008004900013Q0004233Q004900010006420007004500013Q0004233Q0045000100200A00080007000A001218000A000B4Q00130008000A00020006420008004500013Q0004233Q004500012Q0019000800054Q004E0008000800060006400008003A000100010004233Q003A00012Q0019000800054Q003F00093Q000500202Q000A0007000C00102Q0009000C000A00202Q000A0007000D00102Q0009000D000A00202Q000A0007000E00102Q0009000E000A00202Q000A0007000F00102Q0009000F000A00202Q000A0007001000102Q00090010000A4Q00080006000900125A000800113Q0020120008000800124Q000900016Q000A00016Q000B00016Q0008000B000200102Q0007000C000800102Q0007000D3Q00302Q0007000E001300302Q0007000F001400302Q0007001000142Q0019000800063Q0020460009000600072Q00370008000200010004233Q005E00012Q0019000800054Q004E0008000800060006420008005E00013Q0004233Q005E00010006420007005E00013Q0004233Q005E000100200A00090007000A001218000B000B4Q00130009000B00020006420009005E00013Q0004233Q005E000100204600090008000C0010390007000C000900202Q00090008000D00102Q0007000D000900202Q00090008000E00102Q0007000E000900202Q00090008000F00102Q0007000F000900202Q00090008001000102Q00070010000900063200020014000100020004233Q001400012Q002E3Q00017Q00073Q0003093Q0043686172616374657203153Q0046696E6446697273744368696C644F66436C612Q7303083Q0048756D616E6F696403063Q004865616C7468028Q0003053Q0056616C7565010001293Q0006403Q0003000100010004233Q000300012Q002E3Q00013Q00204600013Q000100066F00020009000100010004233Q0009000100200A000200010002001218000400034Q001300020004000200066F00030010000100020004233Q00100001002046000300020004000E410005000F000100030004233Q000F00012Q006900036Q001D000300014Q001900046Q005500058Q0004000200024Q000500016Q000600046Q00050002000200062Q0005001C00013Q0004233Q001C00010020460006000500060026080006001C000100070004233Q001C00012Q006900066Q001D000600013Q0006420003002500013Q0004233Q002500010006420006002500013Q0004233Q002500012Q0019000700024Q005B00086Q00370007000200010004233Q002800012Q0019000700034Q005B00086Q00370007000200012Q002E3Q00017Q00073Q00030B3Q006B6E6F636B6564436F2Q6E030A3Q00446973636F2Q6E6563740003073Q004368616E67656403073Q00436F2Q6E65637403123Q006C6976654368696C64412Q646564436F2Q6E030A3Q004368696C64412Q64656402313Q0006423Q000400013Q0004233Q0004000100064000010005000100010004233Q000500012Q002E3Q00014Q001900026Q004E000200023Q0006400002000A000100010004233Q000A00012Q002E3Q00013Q0020460003000200010006420003001100013Q0004233Q0011000100204600030002000100200A0003000300022Q003700030002000100300E0002000100032Q0019000300014Q005B000400014Q00100003000200020006420003002100013Q0004233Q0021000100204600040003000400200A00040004000500065D00063Q000100022Q00193Q00024Q005B8Q003300040006000200102Q0002000100044Q000400026Q00058Q00040002000100044Q003000010020460004000200060006420004002800013Q0004233Q0028000100204600040002000600200A0004000400022Q003700040002000100300E00020006000300204600040001000700200A00040004000500065D00060001000100032Q005B3Q00024Q00193Q00024Q005B8Q00130004000600020010200002000600042Q002E3Q00013Q00028Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00093Q0003043Q004E616D6503073Q004B6E6F636B65642Q033Q0049734103093Q00422Q6F6C56616C7565030B3Q006B6E6F636B6564436F2Q6E030A3Q00446973636F2Q6E6563740003073Q004368616E67656403073Q00436F2Q6E656374011E3Q00204600013Q00010026490001001D000100020004233Q001D000100200A00013Q0003001218000300044Q00130001000300020006420001001D00013Q0004233Q001D00012Q001900015Q0020460001000100050006420001001200013Q0004233Q001200012Q001900015Q00200C00010001000500202Q0001000100064Q0001000200014Q00015Q00302Q0001000500072Q001900015Q00204600023Q000800200A00020002000900065D00043Q000100022Q00193Q00014Q00193Q00024Q002C00020004000200102Q0001000500024Q000100016Q000200026Q0001000200012Q002E3Q00013Q00018Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00073Q0003083Q0063686172436F2Q6E030A3Q00446973636F2Q6E65637400030E3Q00436861726163746572412Q64656403073Q00436F2Q6E65637403093Q0043686172616374657203053Q00737061776E012E3Q0006403Q0003000100010004233Q000300012Q002E3Q00014Q001900016Q001900026Q004E000200023Q00064000020009000100010004233Q000900014Q00026Q000700013Q00022Q001500018Q000100016Q000200016Q00038Q00020002000100202Q00020001000100062Q0002001600013Q0004233Q0016000100204600020001000100200A0002000200022Q003700020002000100300E00010001000300204600023Q000400200A00020002000500065D00043Q000100062Q005B3Q00014Q00193Q00024Q005B8Q00193Q00034Q00193Q00044Q00193Q00054Q001300020004000200102000010001000200204600023Q00060006420002002D00013Q0004233Q002D000100125A000200073Q00065D00030001000100062Q005B8Q005B3Q00014Q00193Q00024Q00193Q00034Q00193Q00044Q00193Q00054Q00370002000200012Q002E3Q00013Q00023Q000C3Q00030C3Q0068756D616E6F6964436F2Q6E030A3Q00446973636F2Q6E6563740003083Q0064696564436F2Q6E03153Q0046696E6446697273744368696C644F66436C612Q7303083Q0048756D616E6F6964030C3Q0057616974466F724368696C64026Q001440030D3Q004865616C74684368616E67656403073Q00436F2Q6E65637403043Q004469656403053Q007063612Q6C01404Q001900015Q0020460001000100010006420001000A00013Q0004233Q000A00012Q001900015Q00200C00010001000100202Q0001000100024Q0001000200014Q00015Q00302Q0001000100032Q001900015Q0020460001000100040006420001001400013Q0004233Q001400012Q001900015Q00200C00010001000400202Q0001000100024Q0001000200014Q00015Q00302Q00010004000300200A00013Q0005001218000300064Q00130001000300020006400001001D000100010004233Q001D000100200A00013Q0007001218000300063Q001218000400084Q00130001000400020006420001002F00013Q0004233Q002F00012Q001900025Q00204600030001000900200A00030003000A00065D00053Q000100022Q00193Q00014Q00193Q00024Q004C00030005000200102Q0002000100034Q00025Q00202Q00030001000B00202Q00030003000A00065D00050001000100022Q00193Q00014Q00193Q00024Q00130003000500020010200002000400032Q0019000200034Q0019000300024Q00100002000200020006420002003900013Q0004233Q003900012Q0019000300044Q0019000400024Q005B000500024Q00280003000500010004233Q003C00012Q0019000300014Q0019000400024Q003700030002000100125A0003000C4Q0019000400054Q00370003000200012Q002E3Q00013Q00028Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00019Q003Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q000E3Q0003043Q0077616974029A5Q99B93F03093Q0043686172616374657203153Q0046696E6446697273744368696C644F66436C612Q7303083Q0048756D616E6F6964030C3Q0057616974466F724368696C64026Q001440030C3Q0068756D616E6F6964436F2Q6E030A3Q00446973636F2Q6E656374030D3Q004865616C74684368616E67656403073Q00436F2Q6E65637403083Q0064696564436F2Q6E03043Q004469656403053Q007063612Q6C00453Q0012593Q00013Q00122Q000100028Q000200019Q0000206Q000300064Q004400013Q0004233Q004400012Q00197Q0020535Q000300202Q00013Q000400122Q000300056Q00010003000200062Q00010012000100010004233Q0012000100200A00013Q0006001218000300053Q001218000400074Q00130001000400020006420001003400013Q0004233Q003400012Q0019000200013Q0020460002000200080006420002001C00013Q0004233Q001C00012Q0019000200013Q00204600020002000800200A0002000200092Q00370002000200012Q0019000200013Q00204600030001000A00200A00030003000B00065D00053Q000100022Q00193Q00024Q00198Q000500030005000200102Q0002000800034Q000200013Q00202Q00020002000C00062Q0002002C00013Q0004233Q002C00012Q0019000200013Q00204600020002000C00200A0002000200092Q00370002000200012Q0019000200013Q00204600030001000D00200A00030003000B00065D00050001000100022Q00193Q00024Q00198Q00130003000500020010200002000C00032Q0019000200034Q001900036Q00100002000200020006420002003E00013Q0004233Q003E00012Q0019000300044Q001900046Q005B000500024Q00280003000500010004233Q004100012Q0019000300024Q001900046Q003700030002000100125A0003000E4Q0019000400054Q00370003000200012Q002E3Q00013Q00028Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00019Q003Q00044Q00198Q0019000100014Q00373Q000200012Q002E3Q00017Q00073Q0003053Q007061697273030B3Q004765744368696C6472656E030E3Q0046696E6446697273744368696C6403043Q004E616D65030A3Q00446973636F2Q6E656374030A3Q004368696C64412Q64656403073Q00436F2Q6E656374012C3Q0006403Q0003000100010004233Q000300012Q002E3Q00013Q00125A000100013Q00200A00023Q00022Q0001000200034Q001700013Q00030004233Q001900012Q001900065Q00200A0006000600030020460008000500042Q00130006000800020006420006001900013Q0004233Q001900012Q0019000700014Q0019000800014Q004E00080008000600064000080014000100010004233Q001400014Q00086Q00070007000600082Q0019000700024Q005B000800064Q005B000900054Q002800070009000100063200010008000100020004233Q000800012Q0019000100033Q0006420001002300013Q0004233Q002300012Q0019000100033Q00200A0001000100052Q00370001000200012Q0066000100014Q006D000100033Q00204600013Q000600200A00010001000700065D00033Q000100032Q00198Q00193Q00014Q00193Q00024Q00130001000300022Q006D000100034Q002E3Q00013Q00013Q00043Q002Q033Q0049734103083Q00496E7374616E6365030E3Q0046696E6446697273744368696C6403043Q004E616D6501193Q0006423Q001800013Q0004233Q0018000100200A00013Q0001001218000300024Q00130001000300020006420001001800013Q0004233Q001800012Q001900015Q00200A00010001000300204600033Q00042Q00130001000300020006420001001800013Q0004233Q001800012Q0019000200014Q0019000300014Q004E00030003000100064000030013000100010004233Q001300014Q00036Q00070002000100032Q0019000200024Q005B000300014Q005B00046Q00280002000400012Q002E3Q00017Q00043Q0003043Q004E616D6503043Q004C6976652Q033Q0049734103063Q00466F6C646572010D3Q00204600013Q00010026490001000C000100020004233Q000C000100200A00013Q0003001218000300044Q00130001000300020006420001000C00013Q0004233Q000C00012Q006D8Q0019000100014Q001900026Q00370001000200012Q002E3Q00017Q00013Q00030A3Q00446973636F2Q6E656374010E4Q001900015Q0006623Q000D000100010004233Q000D00012Q0019000100013Q0006420001000B00013Q0004233Q000B00012Q0019000100013Q00200A0001000100012Q00370001000200012Q0066000100014Q006D000100014Q0066000100014Q006D00016Q002E3Q00019Q002Q0001044Q001900016Q005B00026Q00370001000200012Q002E3Q00017Q00074Q00030C3Q0068756D616E6F6964436F2Q6E030A3Q00446973636F2Q6E65637403083Q0064696564436F2Q6E030B3Q006B6E6F636B6564436F2Q6E03123Q006C6976654368696C64412Q646564436F2Q6E03083Q0063686172436F2Q6E01294Q000300015Q00202Q00013Q00014Q000100013Q00202Q00013Q00014Q000100026Q000100013Q00062Q0001002600013Q0004233Q002600010020460002000100020006420002000E00013Q0004233Q000E000100204600020001000200200A0002000200032Q00370002000200010020460002000100040006420002001400013Q0004233Q0014000100204600020001000400200A0002000200032Q00370002000200010020460002000100050006420002001A00013Q0004233Q001A000100204600020001000500200A0002000200032Q00370002000200010020460002000100060006420002002000013Q0004233Q0020000100204600020001000600200A0002000200032Q00370002000200010020460002000100070006420002002600013Q0004233Q0026000100204600020001000700200A0002000200032Q00370002000200012Q0019000200023Q00201100023Q00012Q002E3Q00017Q00033Q0003043Q0077616974026Q00144003053Q007063612Q6C00083Q00125A3Q00013Q00125E000100028Q0002000100124Q00036Q00019Q000002000100046Q00012Q002E3Q00017Q00043Q0003043Q0054657874030E3Q005472616E73706172656E63793A2003083Q00746F737472696E6703053Q007063612Q6C000C4Q006A7Q00122Q000100023Q00122Q000200036Q000300013Q00202Q0003000300014Q0002000200024Q00010001000200104Q0001000100124Q00046Q000100028Q000200016Q00017Q00043Q0003043Q005465787403063Q0053697A653A2003083Q00746F737472696E6703053Q007063612Q6C000C4Q006A7Q00122Q000100023Q00122Q000200036Q000300013Q00202Q0003000300014Q0002000200024Q00010001000200104Q0001000100124Q00046Q000100028Q000200016Q00017Q00043Q0003043Q0054657874030E3Q005472616E73706172656E63793A2003083Q00746F737472696E6703053Q007063612Q6C000C4Q006A7Q00122Q000100023Q00122Q000200036Q000300013Q00202Q0003000300014Q0002000200024Q00010001000200104Q0001000100124Q00046Q000100028Q000200016Q00017Q00043Q0003043Q005465787403063Q0053697A653A2003083Q00746F737472696E6703053Q007063612Q6C000C4Q006A7Q00122Q000100023Q00122Q000200036Q000300013Q00202Q0003000300014Q0002000200024Q00010001000200104Q0001000100124Q00046Q000100028Q000200016Q00017Q00013Q0003053Q007063612Q6C01063Q00125A000100014Q005B00026Q007000010002000200064000010005000100010004233Q000500012Q002E3Q00017Q00023Q0003053Q007063612Q6C00010B4Q001900016Q004E000100013Q0006420001000A00013Q0004233Q000A000100125A000200013Q00065D00033Q000100012Q005B3Q00014Q00370002000200012Q001900025Q00201100023Q00022Q002E3Q00013Q00013Q00013Q00030A3Q00446973636F2Q6E65637400044Q00197Q00200A5Q00012Q00373Q000200012Q002E3Q00017Q000B3Q0003093Q004C6976655765617665030A3Q004D6F64656C5765617665030A3Q0057656176654368696C6403093Q00776F726B7370616365030E3Q0046696E6446697273744368696C6403043Q004C697665030A3Q004368696C64412Q64656403073Q00436F2Q6E65637403043Q004E616D6503093Q0057656176655374756E030F3Q00416E6365737472794368616E67656400414Q00227Q00122Q000100018Q000200019Q0000122Q000100028Q000200019Q0000122Q000100038Q0002000100124Q00043Q00206Q000500122Q000200068Q0002000200064Q0018000100010004233Q001800012Q0019000100013Q00125A000200043Q00204600020002000700200A00020002000800065D00043Q000100012Q00193Q00024Q00130002000400020010200001000100022Q002E3Q00014Q0019000100013Q00204600023Q000700200A00020002000800065D00040001000100022Q00193Q00034Q00193Q00024Q004300020004000200102Q00010002000200202Q00013Q00054Q000300033Q00202Q0003000300094Q00010003000200062Q00010027000100010004233Q002700012Q002E3Q00013Q00200A0002000100050012180004000A4Q00130002000400022Q0019000300043Q0006420003003300013Q0004233Q003300010006420002003300013Q0004233Q003300012Q0019000300053Q00065D00040002000100012Q005B3Q00024Q00370003000200012Q0019000300013Q00204600040001000700200A00040004000800065D00060003000100022Q00193Q00044Q00193Q00054Q001300040006000200102000030003000400204600030001000B00200A00030003000800065D00050004000100012Q00193Q00024Q00280003000500012Q002E3Q00013Q00053Q00043Q0003043Q004E616D6503043Q004C69766503043Q007461736B03053Q00646566657201083Q00204600013Q000100264900010007000100020004233Q0007000100125A000100033Q0020460001000100042Q001900026Q00370001000200012Q002E3Q00017Q00033Q0003043Q004E616D6503043Q007461736B03053Q006465666572010A3Q00204600013Q00012Q001900025Q00204600020002000100066200010009000100020004233Q0009000100125A000100023Q0020460001000100032Q0019000200014Q00370001000200012Q002E3Q00017Q00013Q0003073Q0044657374726F7900044Q00197Q00200A5Q00012Q00373Q000200012Q002E3Q00017Q00023Q0003043Q004E616D6503093Q0057656176655374756E010B4Q001900015Q0006420001000A00013Q0004233Q000A000100204600013Q00010026490001000A000100020004233Q000A00012Q0019000100013Q00065D00023Q000100012Q005B8Q00370001000200012Q002E3Q00013Q00013Q00013Q0003073Q0044657374726F7900044Q00197Q00200A5Q00012Q00373Q000200012Q002E3Q00017Q00023Q0003043Q007461736B03053Q00646566657202073Q00064000010006000100010004233Q0006000100125A000200013Q0020460002000200022Q001900036Q00370002000200012Q002E3Q00017Q00073Q0003093Q00776F726B7370616365030E3Q0046696E6446697273744368696C6403043Q004C69766503043Q004E616D6503093Q0057656176655374756E03043Q007461736B03043Q0077616974001F4Q00197Q0006423Q001900013Q0004233Q0019000100125A3Q00013Q00200A5Q0002001218000200034Q00133Q0002000200066F0001000D00013Q0004233Q000D000100200A00013Q00022Q0019000300013Q0020460003000300042Q001300010003000200066F00020012000100010004233Q0012000100200A000200010002001218000400054Q00130002000400020006420002001800013Q0004233Q001800012Q0019000300023Q00065D00043Q000100012Q005B3Q00024Q00370003000200012Q00167Q00125A3Q00063Q0020465Q00072Q0019000100034Q00373Q000200010004235Q00012Q002E3Q00013Q00013Q00013Q0003073Q0044657374726F7900044Q00197Q00200A5Q00012Q00373Q000200012Q002E3Q00017Q000B3Q0003043Q005465787403083Q00416E74693A204F4E03043Q007461736B03053Q00646566657203133Q00416E74692D77656176653A20456E61626C656403093Q00416E74693A204F2Q4603143Q00416E74692D77656176653A2044697361626C656403073Q0056697369626C652Q0103053Q0064656C6179027Q0040001E4Q003E9Q009Q009Q007Q00064Q001200013Q0004233Q001200012Q00193Q00013Q00300E3Q0001000200125A3Q00033Q0020465Q000400065D00013Q000100032Q00193Q00024Q00193Q00034Q00193Q00044Q00373Q000200012Q00193Q00053Q00300E3Q000100050004233Q001600012Q00193Q00013Q00300E3Q000100062Q00193Q00053Q00300E3Q000100072Q00193Q00053Q00300E3Q0008000900125A3Q000A3Q0012180001000B3Q00065D00020001000100012Q00193Q00054Q00283Q000200012Q002E3Q00013Q00023Q00053Q0003093Q00776F726B7370616365030E3Q0046696E6446697273744368696C6403043Q004C69766503043Q004E616D6503093Q0057656176655374756E00184Q003D9Q003Q0001000100124Q00013Q00206Q000200122Q000200038Q0002000200062Q0001000C00013Q0004233Q000C000100200A00013Q00022Q0019000300013Q0020460003000300042Q001300010003000200066F00020011000100010004233Q0011000100200A000200010002001218000400054Q00130002000400020006420002001700013Q0004233Q001700012Q0019000300023Q00065D00043Q000100012Q005B3Q00024Q00370003000200012Q002E3Q00013Q00013Q00013Q0003073Q0044657374726F7900044Q00197Q00200A5Q00012Q00373Q000200012Q002E3Q00017Q00023Q0003073Q0056697369626C65012Q00034Q00197Q00300E3Q000100022Q002E3Q00017Q00", GetFEnv(), ...);
